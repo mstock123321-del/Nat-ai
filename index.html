@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Universal AI Chat</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom scrollbar for a cleaner look */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="bg-gray-100 h-screen flex overflow-hidden font-sans text-gray-800">
+
+    <!-- Sidebar for Chat History -->
+    <aside class="w-64 bg-gray-900 text-white flex flex-col hidden md:flex">
+        <div class="p-4 border-b border-gray-700 flex justify-between items-center">
+            <h1 class="text-xl font-semibold">AI Chat</h1>
+            <button id="newChatBtn" class="p-1 hover:bg-gray-700 rounded text-gray-300 hover:text-white" title="New Chat">
+                ➕
+            </button>
+        </div>
+        <div id="chatHistory" class="flex-1 overflow-y-auto p-2 space-y-2">
+            <!-- History items will be injected here -->
+        </div>
+        <div class="p-4 border-t border-gray-700">
+            <button id="openSettingsBtn" class="w-full flex items-center justify-center space-x-2 bg-gray-800 hover:bg-gray-700 p-2 rounded transition">
+                <span>⚙️</span> <span>Settings</span>
+            </button>
+        </div>
+    </aside>
+
+    <!-- Main Chat Area -->
+    <main class="flex-1 flex flex-col bg-white relative">
+        <!-- Header (Mobile toggle + Title) -->
+        <header class="h-14 border-b flex items-center px-4 justify-between bg-white md:hidden">
+            <h1 class="text-lg font-semibold">AI Chat</h1>
+            <button id="openSettingsMobileBtn" class="p-2 text-xl">⚙️</button>
+        </header>
+
+        <!-- Chat Container -->
+        <div id="chatContainer" class="flex-1 overflow-y-auto p-4 space-y-6 pb-20">
+            <!-- Welcome Screen / Messages go here -->
+            <div id="welcomeScreen" class="h-full flex flex-col items-center justify-center text-center text-gray-400 space-y-4">
+                <div class="text-5xl">✨</div>
+                <h2 class="text-2xl font-semibold text-gray-600">How can I help you today?</h2>
+                <p class="text-sm">Please set your OpenRouter API key in settings to start.</p>
+            </div>
+        </div>
+
+        <!-- Input Area -->
+        <div class="absolute bottom-0 left-0 w-full bg-gradient-to-t from-white via-white to-transparent p-4 pt-8">
+            <div class="max-w-3xl mx-auto flex items-center bg-gray-100 rounded-full border border-gray-300 px-4 py-2 shadow-sm focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500 transition-all">
+                <input type="text" id="userInput" class="flex-1 bg-transparent outline-none p-2" placeholder="Ask anything..." autocomplete="off">
+                <button id="sendBtn" class="p-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 disabled:opacity-50 transition-colors">
+                    ➤
+                </button>
+            </div>
+            <p class="text-xs text-center text-gray-400 mt-2">AI can make mistakes. Verify important information.</p>
+        </div>
+    </main>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+        <div class="bg-white rounded-lg w-96 p-6 shadow-xl">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-lg font-semibold">Configuration</h2>
+                <button id="closeSettingsBtn" class="text-gray-500 hover:text-gray-800 text-xl">×</button>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">OpenRouter API Key</label>
+                    <input type="password" id="apiKeyInput" class="w-full border rounded p-2 outline-none focus:ring-2 focus:ring-blue-500" placeholder="sk-or-v1-...">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Model Name</label>
+                    <input type="text" id="modelNameInput" class="w-full border rounded p-2 outline-none focus:ring-2 focus:ring-blue-500" value="google/gemini-1.5-pro">
+                    <p class="text-xs text-gray-500 mt-1">e.g., google/gemini-pro, openai/gpt-4o, deepseek/deepseek-chat</p>
+                </div>
+                <button id="saveSettingsBtn" class="w-full bg-blue-600 text-white py-2 rounded hover:bg-blue-700 transition">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Application Logic -->
+    <script>
+        // DOM Elements
+        const chatContainer = document.getElementById('chatContainer');
+        const welcomeScreen = document.getElementById('welcomeScreen');
+        const userInput = document.getElementById('userInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const settingsModal = document.getElementById('settingsModal');
+        const apiKeyInput = document.getElementById('apiKeyInput');
+        const modelNameInput = document.getElementById('modelNameInput');
+        
+        // State
+        let messages = [];
+        
+        // Load Settings
+        const loadSettings = () => {
+            const key = localStorage.getItem('openRouterApiKey') || '';
+            const model = localStorage.getItem('customModelName') || 'google/gemini-1.5-pro';
+            apiKeyInput.value = key;
+            modelNameInput.value = model;
+            return { key, model };
+        };
+
+        // UI Toggles
+        document.getElementById('openSettingsBtn').onclick = () => settingsModal.classList.remove('hidden');
+        document.getElementById('openSettingsMobileBtn').onclick = () => settingsModal.classList.remove('hidden');
+        document.getElementById('closeSettingsBtn').onclick = () => settingsModal.classList.add('hidden');
+        
+        // Save Settings
+        document.getElementById('saveSettingsBtn').onclick = () => {
+            localStorage.setItem('openRouterApiKey', apiKeyInput.value.trim());
+            localStorage.setItem('customModelName', modelNameInput.value.trim());
+            settingsModal.classList.add('hidden');
+            alert('Settings Saved!');
+        };
+
+        // Render a message
+        const renderMessage = (role, content) => {
+            welcomeScreen.style.display = 'none';
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `flex ${role === 'user' ? 'justify-end' : 'justify-start'}`;
+            
+            const innerDiv = document.createElement('div');
+            innerDiv.className = `max-w-[80%] rounded-2xl p-4 shadow-sm ${
+                role === 'user' ? 'bg-blue-600 text-white rounded-br-none' : 'bg-white text-gray-800 rounded-bl-none border'
+            }`;
+            innerDiv.innerText = content;
+            
+            msgDiv.appendChild(innerDiv);
+            chatContainer.appendChild(msgDiv);
+            chatContainer.scrollTo(0, chatContainer.scrollHeight);
+        };
+
+        // Handle Sending Message
+        const handleSend = async () => {
+            const text = userInput.value.trim();
+            if (!text) return;
+            
+            const { key, model } = loadSettings();
+            if (!key) {
+                alert("Please set your OpenRouter API Key in settings first.");
+                settingsModal.classList.remove('hidden');
+                return;
+            }
+
+            // Update UI for User
+            userInput.value = '';
+            renderMessage('user', text);
+            messages.push({ role: 'user', content: text });
+            
+            // Add loading indicator
+            sendBtn.disabled = true;
+
+            try {
+                const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${key}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        model: model,
+                        messages: messages
+                    })
+                });
+
+                const data = await response.json();
+                
+                if (data.error) throw new Error(data.error.message || 'API Error');
+                
+                const aiReply = data.choices[0].message.content;
+                renderMessage('assistant', aiReply);
+                messages.push({ role: 'assistant', content: aiReply });
+
+                // Basic LocalStorage saving for this single session
+                localStorage.setItem('currentChat', JSON.stringify(messages));
+
+            } catch (error) {
+                renderMessage('assistant', `⚠️ Error: ${error.message}`);
+            } finally {
+                sendBtn.disabled = false;
+                userInput.focus();
+            }
+        };
+
+        sendBtn.addEventListener('click', handleSend);
+        userInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') handleSend();
+        });
+
+        // Initialize
+        loadSettings();
+        const savedChat = localStorage.getItem('currentChat');
+        if (savedChat) {
+            try {
+                const parsed = JSON.parse(savedChat);
+                if (parsed.length > 0) {
+                    messages = parsed;
+                    parsed.forEach(m => renderMessage(m.role, m.content));
+                }
+            } catch(e) { console.error("Error loading history"); }
+        }
+
+        document.getElementById('newChatBtn').onclick = () => {
+            messages = [];
+            localStorage.removeItem('currentChat');
+            chatContainer.innerHTML = '';
+            chatContainer.appendChild(welcomeScreen);
+            welcomeScreen.style.display = 'flex';
+        };
+    </script>
+</body>
+</html>
